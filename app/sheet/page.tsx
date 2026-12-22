@@ -39,6 +39,7 @@ function renderFormattedNote(value: string): ReactNode {
 }
 
 export default function SheetPage() {
+  const sheetViewStateKey = "dsa-sheet-dropdown-state";
   const [topics, setTopics] = useState<Topic[]>([]);
   const [query, setQuery] = useState("");
   const [difficulty, setDifficulty] = useState("ALL");
@@ -56,6 +57,15 @@ export default function SheetPage() {
   const [noteSaving, setNoteSaving] = useState(false);
   const [notePreview, setNotePreview] = useState(false);
   const noteTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const viewStateHydrated = useRef(false);
+
+  function readViewState() {
+    try {
+      return JSON.parse(window.localStorage.getItem(sheetViewStateKey) || "null") as { topics?: Record<string, boolean>; subs?: Record<string, boolean> } | null;
+    } catch {
+      return null;
+    }
+  }
 
   async function load() {
     try {
@@ -64,9 +74,12 @@ export default function SheetPage() {
       if (!response.ok) throw new Error(data.error);
       const storedColors = JSON.parse(window.localStorage.getItem("dsa-question-colors") || "{}");
       const loadedTopics = data.topics.map((topic: Topic) => ({ ...topic, subtopics: topic.subtopics.map((subtopic) => ({ ...subtopic, questions: subtopic.questions.map((question) => Object.prototype.hasOwnProperty.call(storedColors, question.id) ? { ...question, label: storedColors[question.id] ? "Colored" : null, labelColor: storedColors[question.id] || null } : question) })) }));
+      const storedView = readViewState();
       setTopics(loadedTopics);
-      setOpenTopics((current) => Object.keys(current).length ? current : Object.fromEntries(loadedTopics.map((topic: Topic) => [topic.id, true])));
-      setOpenSubs((current) => Object.keys(current).length ? current : Object.fromEntries(loadedTopics.flatMap((topic: Topic) => topic.subtopics.slice(0, 1).map((subtopic) => [subtopic.id, true]))));
+      // A new browser starts fully collapsed; returning users resume their own state.
+      setOpenTopics(storedView?.topics || {});
+      setOpenSubs(storedView?.subs || {});
+      viewStateHydrated.current = true;
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to load questions"); } finally { setLoading(false); }
   }
 
@@ -86,6 +99,11 @@ export default function SheetPage() {
       window.removeEventListener("popstate", syncRevisionView);
     };
   }, []);
+
+  useEffect(() => {
+    if (!viewStateHydrated.current) return;
+    window.localStorage.setItem(sheetViewStateKey, JSON.stringify({ topics: openTopics, subs: openSubs }));
+  }, [openTopics, openSubs]);
 
   useEffect(() => {
     if (!revisionOnly || !topics.length) return;
@@ -138,10 +156,21 @@ export default function SheetPage() {
   async function toggleDone(question: Question) {
     if (!user) return;
     const solved = !question.progress?.some((item) => item.status === "SOLVED");
+    const previousTopics = topics;
+    setTopics((current) => current.map((topic) => ({ ...topic, subtopics: topic.subtopics.map((subtopic) => ({ ...subtopic, questions: subtopic.questions.map((item) => item.id === question.id ? { ...item, progress: solved ? [{ status: "SOLVED", notes: item.progress?.[0]?.notes || null }] : item.progress?.filter((progress) => progress.status !== "SOLVED") } : item) })) })));
     setSaving(question.id);
-    const response = await fetch("/api/questions/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ questionId: question.id, solved }) });
-    if (response.ok) await load(); else setError("Could not save completion status.");
-    setSaving(null);
+    try {
+      const response = await fetch("/api/questions/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ questionId: question.id, solved }) });
+      if (!response.ok) {
+        setTopics(previousTopics);
+        setError("Could not save completion status.");
+      }
+    } catch {
+      setTopics(previousTopics);
+      setError("Could not save completion status.");
+    } finally {
+      setSaving(null);
+    }
   }
 
   function toggleRevision(questionId: string) {
@@ -250,7 +279,7 @@ export default function SheetPage() {
   }
   function scrollToTop() { window.scrollTo({ top: 0, behavior: "smooth" }); }
 
-  return <div className="sheet-page-shell"><div className="route-page">
+  return <div className="sheet-page-shell"><div className="route-page [&_.curriculum-topic]:overflow-hidden [&_.curriculum-topic]:rounded-xl [&_.curriculum-topic]:border [&_.curriculum-topic]:border-slate-700 [&_.curriculum-topic]:border-l-4 [&_.curriculum-topic]:border-l-orange-500 [&_.curriculum-topic-head]:min-h-[78px] [&_.curriculum-topic-head]:bg-slate-900 [&_.curriculum-topic-title]:!font-sans [&_.curriculum-topic-title]:text-xl [&_.curriculum-topic-title]:font-extrabold [&_.topic-toggle]:text-orange-500 [&_.topic-progress-badge]:rounded-full [&_.topic-progress-badge]:border [&_.topic-progress-badge]:border-orange-800 [&_.topic-progress-badge]:bg-orange-950 [&_.topic-progress-badge]:px-2.5 [&_.topic-progress-badge]:py-1 [&_.topic-progress-badge]:font-bold [&_.topic-progress-copy]:text-slate-400 [&_.topic-progress-track]:h-1.5 [&_.topic-progress-track]:bg-slate-800 [&_.topic-progress-track_i]:bg-orange-500 [&_.curriculum-subtopic-head]:h-14 [&_.curriculum-subtopic-head]:border-t [&_.curriculum-subtopic-head]:border-slate-700 [&_.curriculum-subtopic-head]:bg-slate-950 [&_.curriculum-subtopic-head]:text-base [&_.subtopic-dot]:bg-orange-400 [&_.curriculum-table-head]:bg-slate-900 [&_.curriculum-table-head]:font-bold [&_.curriculum-row.is-done]:!text-[#10233a] [&_.curriculum-row.is-done_.curriculum-title-link]:!text-[#10233a] [&_.curriculum-row.is-done_.personal-difficulty]:!border-[#8ca39a] [&_.curriculum-row.is-done_.personal-difficulty]:!bg-[#f4faf7] [&_.curriculum-row.is-done_.personal-difficulty]:!text-[#253a31] [&_.curriculum-row.is-done_button]:!text-[#26352f] [&_.profile-summary-sidebar]:!border-l [&_.profile-summary-sidebar]:!border-[#2b3136] [&_.profile-summary-sidebar]:!bg-[#111315] [&_.profile-summary-sidebar]:!px-6 [&_.profile-identity]:!items-center [&_.profile-identity]:!gap-4 [&_.profile-identity]:!pb-6 [&_.profile-avatar]:!h-20 [&_.profile-avatar]:!w-20 [&_.profile-avatar]:!rounded-full [&_.profile-identity-copy_span]:!text-[10px] [&_.profile-identity-copy_span]:!font-bold [&_.profile-identity-copy_span]:!tracking-[0.16em] [&_.profile-identity-copy_strong]:!mt-2 [&_.profile-identity-copy_strong]:!text-2xl [&_.profile-identity-copy_small]:!mt-1 [&_.profile-identity-copy_small]:!text-xs [&_.profile-summary-heading]:!mt-2 [&_.profile-summary-heading]:!border-t [&_.profile-summary-heading]:!border-[#2b3136] [&_.profile-summary-heading]:!pt-5 [&_.profile-summary-heading_span]:!text-[10px] [&_.profile-summary-heading_span]:!font-bold [&_.profile-summary-heading_span]:!tracking-[0.16em] [&_.profile-summary-heading_strong]:!mt-2 [&_.profile-summary-heading_strong]:!text-xl [&_.profile-summary-overview]:!mt-5 [&_.profile-summary-overview]:!items-center [&_.profile-summary-overview]:!gap-5 [&_.profile-summary-gauge]:!h-40 [&_.profile-summary-gauge]:!w-40 [&_.profile-summary-total_strong]:!text-3xl [&_.profile-summary-levels]:!gap-4 [&_.profile-summary-stats]:!mt-6 [&_.profile-summary-stats]:!grid-cols-2 [&_.profile-summary-stats]:!gap-3 [&_.profile-summary-stats>div]:!rounded-xl [&_.profile-summary-stats>div]:!border [&_.profile-summary-stats>div]:!border-[#2b3136] [&_.profile-summary-stats>div]:!bg-[#17191b] [&_.profile-summary-stats>div]:!p-4 [&_.profile-summary-stats>div_strong]:!text-2xl [&_.profile-summary-stats>div_span]:!mt-2 [&_.profile-summary-stats>div_span]:!text-xs [&_.curriculum-topic]:!border-slate-200 [&_.curriculum-topic]:!bg-white [&_.curriculum-topic-head]:!bg-slate-50 [&_.topic-progress-badge]:!border-emerald-200 [&_.topic-progress-badge]:!bg-emerald-50 [&_.topic-progress-badge]:!text-emerald-700 [&_.topic-progress-copy]:!text-slate-500 [&_.topic-progress-track]:!bg-slate-200 [&_.topic-progress-track_i]:!bg-emerald-500 [&_.curriculum-subtopic-head]:!border-slate-200 [&_.curriculum-subtopic-head]:!bg-slate-50 [&_.curriculum-subtopic-head]:!text-slate-800 [&_.subtopic-dot]:!bg-emerald-500 [&_.curriculum-table-head]:!bg-slate-50 [&_.curriculum-table-head]:!text-slate-600 [body[data-app-theme='striver']_&_.curriculum-topic]:!border-[#292929] [body[data-app-theme='striver']_&_.curriculum-topic]:!bg-[#171717] [body[data-app-theme='striver']_&_.curriculum-topic-head]:!bg-[#1d1f22] [body[data-app-theme='striver']_&_.topic-progress-badge]:!border-[#8d432f] [body[data-app-theme='striver']_&_.topic-progress-badge]:!bg-[#4a241b] [body[data-app-theme='striver']_&_.topic-progress-badge]:!text-[#ff9b7d] [body[data-app-theme='striver']_&_.topic-progress-copy]:!text-[#a5afb8] [body[data-app-theme='striver']_&_.topic-progress-track]:!bg-[#3a2b27] [body[data-app-theme='striver']_&_.topic-progress-track_i]:!bg-[#ff713f] [body[data-app-theme='striver']_&_.curriculum-subtopic-head]:!border-[#30363d] [body[data-app-theme='striver']_&_.curriculum-subtopic-head]:!bg-[#1a1d20] [body[data-app-theme='striver']_&_.curriculum-subtopic-head]:!text-[#e7ebee] [body[data-app-theme='striver']_&_.subtopic-dot]:!bg-[#ff713f] [body[data-app-theme='striver']_&_.curriculum-table-head]:!bg-[#171717] [body[data-app-theme='striver']_&_.curriculum-table-head]:!text-[#d0d5da]">
     <header className="route-head sheet-table-hero"><div><div className="section-kicker">STRIVER A2Z CURRICULUM</div><h1>DSA Sheet</h1><p>Work through every topic in order. Mark a problem complete when you solve it.</p></div><div className="progress-summary"><div className="progress-gauge" style={{ background: `conic-gradient(#12a579 0 ${percent * 3.6}deg, #e6eee9 ${percent * 3.6}deg 360deg)` }}><div><strong>{percent}%</strong><span>done</span></div></div><div className="progress-breakdown"><div className="progress-total"><strong>{completed}</strong><span>/ {questions.length} solved</span></div>{difficultySummary.map((item) => <div className={`progress-level ${item.level.toLowerCase()}`} key={item.level}><i /> <span>{item.level === "MEDIUM" ? "Med." : item.level[0] + item.level.slice(1).toLowerCase()}</span><strong>{item.solved}/{item.total}</strong></div>)}</div></div></header>
     <div className="sheet-actions"><label className="route-search"><Search className="route-search-icon" size={15} aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search questions..." aria-label="Search questions" /></label><div className="filter-group">{["ALL", "EASY", "MEDIUM", "HARD"].map((value) => <button key={value} className={difficulty === value ? "filter-active" : ""} onClick={() => setDifficulty(value)}>{value === "ALL" ? "All levels" : value}</button>)}</div></div>
     {error && <div className="route-panel error-panel">{error}</div>}{loading && <SheetSkeleton />}
