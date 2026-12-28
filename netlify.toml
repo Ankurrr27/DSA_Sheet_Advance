@@ -1,0 +1,8 @@
+[build]
+  command = "npm run build"
+
+[build.environment]
+  # This value is intentionally public and is inlined by Next.js because of
+  # the NEXT_PUBLIC_ prefix. Keep Netlify's secret scan enabled for all other
+  # environment variables.
+  SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_APP_URL"
