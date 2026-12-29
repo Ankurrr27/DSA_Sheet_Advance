@@ -7750,6 +7750,24 @@ body[data-app-theme="striver"] .compact-app .sheet-actions {
   box-shadow: none !important;
 }
 
+/* A starred question should keep the Striver row treatment. The revision
+   state belongs on the star button, not on the whole row's surface. */
+body[data-app-theme="striver"] .compact-app .curriculum-row.is-revision,
+body[data-app-theme="striver"] .compact-app .curriculum-row.is-revision:hover {
+  background: #171717 !important;
+  color: #f1f1f1 !important;
+}
+
+body[data-app-theme="striver"] .compact-app .curriculum-row.is-revision .curriculum-title-link {
+  color: #f1f1f1 !important;
+}
+
+body[data-app-theme="striver"] .compact-app .curriculum-row .revision-action.row-action-active,
+body[data-app-theme="striver"] .compact-app .curriculum-row .revision-action:hover {
+  background: transparent !important;
+  color: #ffbd4a !important;
+}
+
 /* Give the sheet a slimmer navigation rail and a dedicated profile rail. */
 @media (min-width: 901px) {
   .compact-app.sidebar-is-open .compact-sidebar {
