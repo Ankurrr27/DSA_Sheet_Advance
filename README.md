@@ -8,7 +8,7 @@ Requirements: Node.js 20+, PostgreSQL, and a configured `DATABASE_URL`.
 
 ```bash
 npm install
-npm run db:generate
+npm run db:generat
 npm run db:push
 npm run db:seed
 npm run dev
